@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order Management System</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: auto;
+            background: white;
+            padding: 20px;
+            box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.1);
+            border-radius: 10px;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .order-list {
+            list-style: none;
+            padding: 0;
+        }
+        .order-item {
+            padding: 15px;
+            margin: 10px 0;
+            background: #e8e8e8;
+            border-left: 5px solid #007bff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .status {
+            font-weight: bold;
+        }
+        .pending {
+            color: red;
+        }
+        .completed {
+            color: green;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .add-order {
+            display: block;
+            width: 100%;
+            margin-top: 20px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Order Management System</h1>
+        <ul class="order-list"></ul>
+        <button class="add-order">Add Order</button>
+    </div>
+
+    <script>
+        async function fetchOrders() {
+            const res = await fetch('/orders');
+            const orders = await res.json();
+            const orderList = document.querySelector('.order-list');
+            orderList.innerHTML = orders.map(order => `
+                <li class="order-item">
+                    <span>Order #${order.orderNumber}</span>
+                    <span class="status ${order.status.toLowerCase()}">${order.status}</span>
+                    <button onclick="updateOrder('${order._id}', '${order.status}')">Update</button>
+                </li>
+            `).join('');
+        }
+
+        async function addOrder() {
+            const orderNumber = Math.floor(Math.random() * 1000).toString();
+            await fetch('/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderNumber, status: 'Pending' })
+            });
+            fetchOrders();
+        }
+
+        async function updateOrder(id, currentStatus) {
+            const newStatus = currentStatus === 'Pending' ? 'Completed' : 'Pending';
+            await fetch(`/orders/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: newStatus })
+            });
+            fetchOrders();
+        }
+
+        document.querySelector('.add-order').addEventListener('click', addOrder);
+        fetchOrders();
+    </script>
+</body>
+</html>
+
