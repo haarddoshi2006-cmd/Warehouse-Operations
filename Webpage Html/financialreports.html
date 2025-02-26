@@ -61,7 +61,6 @@
                 <button class="btn btn-success" onclick="exportReport('csv')">Export CSV</button>
             </div>
         </div>
-
         <!-- Profit Calculator Section -->
         <div class="dashboard-section">
             <h2>Profit Calculator</h2>
@@ -91,7 +90,6 @@
             </div>
         </div>
     </div>
-
     <script>
         // Financial Chart
         const ctx = document.getElementById('financialChart').getContext('2d');
@@ -111,7 +109,6 @@
                 }]
             }
         });
-
         // Profit Calculator
         const calculateProfit = () => {
             const units = parseFloat(document.getElementById('units').value);
@@ -121,27 +118,21 @@
             const revenue = units * price;
             const totalCost = units * cost;
             const profit = revenue - totalCost;
-
             document.getElementById('revenue').textContent = revenue.toFixed(2);
             document.getElementById('totalCost').textContent = totalCost.toFixed(2);
             document.getElementById('profit').textContent = profit.toFixed(2);
         }
-
         // Add event listeners for real-time calculation
         document.querySelectorAll('#profitCalculator input').forEach(input => {
             input.addEventListener('input', calculateProfit);
         });
-
         // Initial calculation
         calculateProfit();
-
         // Export functionality (placeholder)
         const exportReport = (format) => {
-            alert(Exporting report as ${format.toUpperCase()}...);
             // Add actual export logic here using libraries like jsPDF or PapaParse
         }
     </script>
-
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
