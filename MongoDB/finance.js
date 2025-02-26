@@ -10,14 +10,22 @@ app.use(cors());
 app.use(bodyParser.json());
 app.use(express.static('public'));
 
-// Calculate Profit or Loss
+// Calculate Profit
 app.post('/calculate-profit', (req, res) => {
     const { units, price, cost } = req.body;
     const revenue = units * price;
     const totalCost = units * cost;
     const profit = revenue - totalCost;
-
     res.json({ revenue, totalCost, profit });
+});
+
+// Calculate Loss
+app.post('/calculate-loss', (req, res) => {
+    const { cost, sellingPrice, units } = req.body;
+    const totalCost = cost * units;
+    const totalSellingPrice = sellingPrice * units;
+    const loss = totalCost > totalSellingPrice ? totalCost - totalSellingPrice : 0;
+    res.json({ totalCost, totalSellingPrice, loss });
 });
 
 // Calculate Simple Interest
@@ -25,14 +33,6 @@ app.post('/calculate-simple-interest', (req, res) => {
     const { principal, rate, time } = req.body;
     const interest = (principal * rate * time) / 100;
     res.json({ interest });
-});
-
-// Calculate Compound Interest
-app.post('/calculate-compound-interest', (req, res) => {
-    const { principal, rate, time, frequency } = req.body;
-    const amount = principal * Math.pow((1 + rate / (100 * frequency)), frequency * time);
-    const interest = amount - principal;
-    res.json({ interest, amount });
 });
 
 // Start Server
