@@ -59,6 +59,10 @@
         }
         .profit-positive { color: #28a745; }
         .profit-negative { color: #dc3545; }
+        .status-pending { background-color: #ffd700; color: #000; }
+        .status-processing { background-color: #87ceeb; color: #000; }
+        .status-completed { background-color: #90ee90; color: #000; }
+        .status-cancelled { background-color: #ff6b6b; color: #fff; }
     </style>
 </head>
 <body>
@@ -242,6 +246,56 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" onclick="createOrder()">Create Order</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Order Modal -->
+    <div class="modal fade" id="editOrderModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Edit Order</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="editOrderForm">
+                        <input type="hidden" id="editOrderId">
+                        <div class="mb-3">
+                            <label class="form-label">Order Number</label>
+                            <input type="text" class="form-control" id="editOrderNumber" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Product Name</label>
+                            <input type="text" class="form-control" id="editProductName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Quantity</label>
+                            <input type="number" class="form-control" id="editQuantity" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Unit Cost ($)</label>
+                            <input type="number" class="form-control" id="editUnitCost" step="0.01" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Selling Price ($)</label>
+                            <input type="number" class="form-control" id="editSellingPrice" step="0.01" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Status</label>
+                            <select class="form-select" id="editStatus" required>
+                                <option value="pending">Pending</option>
+                                <option value="processing">Processing</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" onclick="updateOrder()">Save Changes</button>
                 </div>
             </div>
         </div>
@@ -543,6 +597,9 @@
                 }
                 const order = await response.json();
                 
+                // Store the order ID for the update operation
+                document.getElementById('editOrderId').value = orderId;
+                
                 // Populate the edit modal with order data
                 document.getElementById('editOrderNumber').value = order.orderNumber;
                 document.getElementById('editProductName').value = order.productName;
@@ -580,6 +637,40 @@
                 alert('Order deleted successfully');
             } catch (error) {
                 handleError(error, 'Deleting order');
+            }
+        }
+
+        // Update order function
+        async function updateOrder() {
+            const orderId = document.getElementById('editOrderId').value;
+            
+            try {
+                const orderData = {
+                    orderNumber: document.getElementById('editOrderNumber').value,
+                    productName: document.getElementById('editProductName').value,
+                    quantity: parseInt(document.getElementById('editQuantity').value),
+                    unitCost: parseFloat(document.getElementById('editUnitCost').value),
+                    sellingPrice: parseFloat(document.getElementById('editSellingPrice').value),
+                    status: document.getElementById('editStatus').value
+                };
+
+                const response = await fetch(`${API_BASE_URL}/finance/orders/${orderId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(orderData)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                bootstrap.Modal.getInstance(document.getElementById('editOrderModal')).hide();
+                fetchOrders();
+                fetchDashboardData();
+                alert('Order updated successfully!');
+            } catch (error) {
+                handleError(error, 'Updating order');
             }
         }
 
