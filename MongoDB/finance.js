@@ -49,6 +49,25 @@ app.post('/calculate-simple-interest', (req, res) => {
     res.json({ interest });
 });
 
+// Calculate Compound Interest
+app.post('/calculate-compound-interest', (req, res) => {
+    const { principal, rate, time, frequency } = req.body;
+    if (!principal || !rate || !time || !frequency) {
+        return res.status(400).json({ error: 'All fields are required' });
+    }
+    
+    // Convert rate to decimal and calculate compound interest
+    const r = rate / 100;
+    const n = frequency; // number of times interest is compounded per year
+    const amount = principal * Math.pow(1 + (r/n), n * time);
+    const compoundInterest = amount - principal;
+    
+    res.json({ 
+        amount: Number(amount.toFixed(2)), 
+        compoundInterest: Number(compoundInterest.toFixed(2))
+    });
+});
+
 // Start Server
 app.listen(port, () => {
     console.log(`Server running at http://localhost:${port}`);
