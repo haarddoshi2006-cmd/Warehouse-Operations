@@ -7,7 +7,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         .order-form {
-            max-width: 500px;
+            max-width: 800px;
             margin: 20px auto;
             padding: 20px;
             border-radius: 8px;
@@ -25,16 +25,43 @@
         .status-processing { background-color: #87ceeb; }
         .status-completed { background-color: #90ee90; }
         .status-cancelled { background-color: #ff6b6b; }
+        .timeline {
+            position: relative;
+            padding: 10px 0;
+        }
+        .timeline-item {
+            padding: 10px 0;
+            position: relative;
+        }
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -20px;
+            top: 50%;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #007bff;
+        }
+        .timeline-item.active::before {
+            background: #28a745;
+        }
     </style>
 </head>
 <body>
-    <nav>
-        <a href="index.html">Home</a>
-        <a href="inventory.html">Inventory</a>
-        <a href="ordertracking.html">Track Order</a>
-        <a href="financialreports.html">Reports</a>
-        <a href="settings.html">Settings</a>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="index.html">Warehouse Management</a>
+            <div class="navbar-nav">
+                <a class="nav-link" href="index.html">Home</a>
+                <a class="nav-link" href="inventory.html">Inventory</a>
+                <a class="nav-link active" href="ordertracking.html">Track Order</a>
+                <a class="nav-link" href="financialreports.html">Reports</a>
+                <a class="nav-link" href="settings.html">Settings</a>
+            </div>
+        </div>
     </nav>
+
     <div class="container">
         <h1 class="text-center mt-4">Warehouse Order Management</h1>
 
@@ -42,18 +69,35 @@
         <div class="order-form bg-light">
             <h3 class="mb-4">Create New Order</h3>
             <form id="orderForm">
-                <div class="mb-3">
-                    <label for="orderNumber" class="form-label">Order Number</label>
-                    <input type="text" class="form-control" id="orderNumber" required>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="orderNumber" class="form-label">Order Number</label>
+                        <input type="text" class="form-control" id="orderNumber" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="customerName" class="form-label">Customer Name</label>
+                        <input type="text" class="form-control" id="customerName" required>
+                    </div>
                 </div>
-                <div class="mb-3">
-                    <label for="status" class="form-label">Status</label>
-                    <select class="form-select" id="status" required>
-                        <option value="pending">Pending</option>
-                        <option value="processing">Processing</option>
-                        <option value="completed">Completed</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="productName" class="form-label">Product Name</label>
+                        <input type="text" class="form-control" id="productName" required>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="quantity" class="form-label">Quantity</label>
+                        <input type="number" class="form-control" id="quantity" required min="1">
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="unitCost" class="form-label">Unit Cost ($)</label>
+                        <input type="number" class="form-control" id="unitCost" required min="0" step="0.01">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="sellingPrice" class="form-label">Selling Price ($)</label>
+                        <input type="number" class="form-control" id="sellingPrice" required min="0" step="0.01">
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-primary">Create Order</button>
             </form>
@@ -61,11 +105,26 @@
 
         <!-- Orders Table -->
         <div class="orders-table">
-            <h3>Orders List</h3>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3>Orders List</h3>
+                <div class="filters">
+                    <select id="statusFilter" class="form-select">
+                        <option value="all">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="processing">Processing</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+            </div>
             <table class="table table-striped">
                 <thead>
                     <tr>
                         <th>Order Number</th>
+                        <th>Customer</th>
+                        <th>Product</th>
+                        <th>Quantity</th>
+                        <th>Total Amount</th>
                         <th>Status</th>
                         <th>Created At</th>
                         <th>Actions</th>
@@ -78,7 +137,41 @@
         </div>
     </div>
 
-    <!-- Update Order Modal -->
+    <!-- Order Details Modal -->
+    <div class="modal fade" id="orderDetailsModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Order Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>Order Information</h6>
+                            <p><strong>Order Number:</strong> <span id="detailOrderNumber"></span></p>
+                            <p><strong>Customer:</strong> <span id="detailCustomer"></span></p>
+                            <p><strong>Product:</strong> <span id="detailProduct"></span></p>
+                            <p><strong>Quantity:</strong> <span id="detailQuantity"></span></p>
+                            <p><strong>Total Amount:</strong> $<span id="detailAmount"></span></p>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Status Timeline</h6>
+                            <div class="timeline" id="statusTimeline">
+                                <!-- Timeline will be populated here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="updateStatusBtn">Update Status</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Update Status Modal -->
     <div class="modal fade" id="updateOrderModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
@@ -110,110 +203,194 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Initialize Bootstrap modal
         let updateModal;
+        let detailsModal;
+        let currentOrders = [];
+        let retryTimeout;
+        const MAX_RETRIES = 3;
+        const RETRY_DELAY = 2000; // 2 seconds
+
         document.addEventListener('DOMContentLoaded', function() {
             updateModal = new bootstrap.Modal(document.getElementById('updateOrderModal'));
+            detailsModal = new bootstrap.Modal(document.getElementById('orderDetailsModal'));
             fetchOrders();
+
+            // Add status filter event listener
+            document.getElementById('statusFilter').addEventListener('change', function() {
+                displayOrders(currentOrders);
+            });
         });
 
-        // Fetch all orders
-        function fetchOrders() {
-            fetch('/orders')
-                .then(response => response.json())
-                .then(orders => {
-                    const tableBody = document.getElementById('ordersTableBody');
-                    tableBody.innerHTML = '';
-                    
-                    orders.forEach(order => {
-                        const row = document.createElement('tr');
-                        const date = new Date(order.createdAt).toLocaleString();
-                        const statusClass = `status-${order.status}`;
-                        
-                        row.innerHTML = `
-                            <td>${order.orderNumber}</td>
-                            <td><span class="status-badge ${statusClass}">${order.status}</span></td>
-                            <td>${date}</td>
-                            <td>
-                                <button class="btn btn-sm btn-primary" onclick="showUpdateModal('${order._id}', '${order.status}')">
-                                    Update Status
-                                </button>
-                                <button class="btn btn-sm btn-danger" onclick="deleteOrder('${order._id}')">
-                                    Delete
-                                </button>
-                            </td>
-                        `;
-                        tableBody.appendChild(row);
-                    });
-                })
-                .catch(error => console.error('Error fetching orders:', error));
+        // Fetch all orders with retry mechanism
+        async function fetchOrders(retryCount = 0) {
+            try {
+                clearTimeout(retryTimeout);
+                const response = await fetch('/orders');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                currentOrders = data.orders;
+                displayOrders(currentOrders);
+            } catch (error) {
+                console.error('Error fetching orders:', error);
+                if (retryCount < MAX_RETRIES) {
+                    console.log(`Retrying in ${RETRY_DELAY/1000} seconds... (Attempt ${retryCount + 1}/${MAX_RETRIES})`);
+                    retryTimeout = setTimeout(() => fetchOrders(retryCount + 1), RETRY_DELAY);
+                } else {
+                    alert('Unable to connect to the server. Please check your connection and refresh the page.');
+                }
+            }
         }
 
-        // Create new order
-        document.getElementById('orderForm').addEventListener('submit', function(e) {
+        // Helper function for API calls with retry mechanism
+        async function apiCall(url, options, retryCount = 0) {
+            try {
+                const response = await fetch(url, options);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return await response.json();
+            } catch (error) {
+                console.error('API call error:', error);
+                if (retryCount < MAX_RETRIES) {
+                    console.log(`Retrying in ${RETRY_DELAY/1000} seconds... (Attempt ${retryCount + 1}/${MAX_RETRIES})`);
+                    await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
+                    return apiCall(url, options, retryCount + 1);
+                }
+                throw error;
+            }
+        }
+
+        // Display orders with filtering
+        function displayOrders(orders) {
+            const tableBody = document.getElementById('ordersTableBody');
+            const statusFilter = document.getElementById('statusFilter').value;
+            
+            tableBody.innerHTML = '';
+            
+            orders
+                .filter(order => statusFilter === 'all' || order.status === statusFilter)
+                .forEach(order => {
+                    const row = document.createElement('tr');
+                    const date = new Date(order.createdAt).toLocaleString();
+                    const statusClass = `status-${order.status}`;
+                    
+                    row.innerHTML = `
+                        <td>${order.orderNumber}</td>
+                        <td>${order.customerName}</td>
+                        <td>${order.productName}</td>
+                        <td>${order.quantity}</td>
+                        <td>$${order.totalAmount ? order.totalAmount.toFixed(2) : '0.00'}</td>
+                        <td><span class="status-badge ${statusClass}">${order.status}</span></td>
+                        <td>${date}</td>
+                        <td>
+                            <button class="btn btn-sm btn-info" onclick="showOrderDetails('${order._id}')">
+                                Details
+                            </button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteOrder('${order._id}')">
+                                Delete
+                            </button>
+                        </td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+        }
+
+        // Show order details
+        function showOrderDetails(orderId) {
+            const order = currentOrders.find(o => o._id === orderId);
+            if (!order) return;
+
+            document.getElementById('detailOrderNumber').textContent = order.orderNumber;
+            document.getElementById('detailCustomer').textContent = order.customerName;
+            document.getElementById('detailProduct').textContent = order.productName;
+            document.getElementById('detailQuantity').textContent = order.quantity;
+            document.getElementById('detailAmount').textContent = order.totalAmount ? order.totalAmount.toFixed(2) : '0.00';
+
+            // Update timeline
+            const timeline = document.getElementById('statusTimeline');
+            timeline.innerHTML = '';
+            
+            const statuses = ['pending', 'processing', 'completed'];
+            const currentStatusIndex = statuses.indexOf(order.status);
+            
+            statuses.forEach((status, index) => {
+                const timelineItem = document.createElement('div');
+                timelineItem.className = `timeline-item ${index <= currentStatusIndex ? 'active' : ''}`;
+                timelineItem.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+                timeline.appendChild(timelineItem);
+            });
+
+            detailsModal.show();
+        }
+
+        // Create new order with retry
+        document.getElementById('orderForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             
             const orderData = {
                 orderNumber: document.getElementById('orderNumber').value,
-                status: document.getElementById('status').value
+                customerName: document.getElementById('customerName').value,
+                productName: document.getElementById('productName').value,
+                quantity: parseInt(document.getElementById('quantity').value),
+                unitCost: parseFloat(document.getElementById('unitCost').value),
+                sellingPrice: parseFloat(document.getElementById('sellingPrice').value),
+                status: 'pending'
             };
 
-            fetch('/orders', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(orderData)
-            })
-            .then(response => response.json())
-            .then(data => {
+            try {
+                const data = await apiCall('/orders', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(orderData)
+                });
                 console.log('Success:', data);
                 document.getElementById('orderForm').reset();
                 fetchOrders();
-            })
-            .catch(error => console.error('Error:', error));
+            } catch (error) {
+                alert('Error creating order. Please try again.');
+                console.error('Error:', error);
+            }
         });
 
-        // Show update modal
-        function showUpdateModal(orderId, currentStatus) {
-            document.getElementById('updateOrderId').value = orderId;
-            document.getElementById('updateStatus').value = currentStatus;
-            updateModal.show();
-        }
-
-        // Update order status
-        document.getElementById('updateOrderBtn').addEventListener('click', function() {
+        // Update order status with retry
+        document.getElementById('updateStatusBtn').addEventListener('click', async function() {
             const orderId = document.getElementById('updateOrderId').value;
             const newStatus = document.getElementById('updateStatus').value;
 
-            fetch(`/orders/${orderId}`, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ status: newStatus })
-            })
-            .then(response => response.json())
-            .then(data => {
+            try {
+                const data = await apiCall(`/orders/${orderId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ status: newStatus })
+                });
                 console.log('Success:', data);
                 updateModal.hide();
                 fetchOrders();
-            })
-            .catch(error => console.error('Error:', error));
+            } catch (error) {
+                alert('Error updating order status. Please try again.');
+                console.error('Error:', error);
+            }
         });
 
-        // Delete order
-        function deleteOrder(orderId) {
+        // Delete order with retry
+        async function deleteOrder(orderId) {
             if (confirm('Are you sure you want to delete this order?')) {
-                fetch(`/orders/${orderId}`, {
-                    method: 'DELETE'
-                })
-                .then(response => response.json())
-                .then(data => {
+                try {
+                    const data = await apiCall(`/orders/${orderId}`, {
+                        method: 'DELETE'
+                    });
                     console.log('Success:', data);
                     fetchOrders();
-                })
-                .catch(error => console.error('Error:', error));
+                } catch (error) {
+                    alert('Error deleting order. Please try again.');
+                    console.error('Error:', error);
+                }
             }
         }
     </script>

@@ -8,33 +8,59 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname))); // Serve static files
 
-// MongoDB Atlas Connection URI
+// MongoDB Atlas Connection URI - Consider moving this to environment variables
 const MONGODB_URI = 'mongodb+srv://nk932:zFcsSr84BxdMCCb6@cluster0.weas0.mongodb.net/warehouse?retryWrites=true&w=majority';
 
-// MongoDB Connection with better error handling
-mongoose.connect(MONGODB_URI, {
-    serverSelectionTimeoutMS: 5000, // Timeout after 5s instead of 30s
-    socketTimeoutMS: 45000, // Close sockets after 45s
-})
-.then(() => {
-    console.log('Successfully connected to MongoDB Atlas');
-    // Initialize settings after successful connection
-    initializeFinancialSettings();
-})
-.catch(err => {
-    console.error('MongoDB connection error:', err);
-    process.exit(1);
-});
+// MongoDB Connection Configuration
+const connectDB = async () => {
+    try {
+        const conn = await mongoose.connect(MONGODB_URI, {
+            useNewUrlParser: true,
+            useUnifiedTopology: true,
+            serverSelectionTimeoutMS: 5000,
+            socketTimeoutMS: 45000,
+            keepAlive: true,
+            keepAliveInitialDelay: 300000
+        });
+        console.log('MongoDB Connected Successfully');
+        // Initialize settings after successful connection
+        await initializeFinancialSettings();
+        return conn;
+    } catch (error) {
+        console.error('MongoDB connection error:', error);
+        // Retry connection after 5 seconds
+        setTimeout(connectDB, 5000);
+    }
+};
 
-// Add connection error handler
+// Handle MongoDB connection events
 mongoose.connection.on('error', err => {
     console.error('MongoDB connection error:', err);
 });
 
-// Add connection success handler
-mongoose.connection.once('open', () => {
-    console.log('MongoDB connection established successfully');
+mongoose.connection.on('disconnected', () => {
+    console.log('MongoDB disconnected. Attempting to reconnect...');
+    connectDB();
 });
+
+mongoose.connection.on('connected', () => {
+    console.log('MongoDB connected successfully');
+});
+
+// Handle application termination
+process.on('SIGINT', async () => {
+    try {
+        await mongoose.connection.close();
+        console.log('MongoDB connection closed through app termination');
+        process.exit(0);
+    } catch (err) {
+        console.error('Error closing MongoDB connection:', err);
+        process.exit(1);
+    }
+});
+
+// Initial database connection
+connectDB();
 
 // Financial Settings Schema
 const financialSettingsSchema = new mongoose.Schema({
@@ -49,6 +75,7 @@ const FinancialSettings = mongoose.model('FinancialSettings', financialSettingsS
 // Order Schema
 const orderSchema = new mongoose.Schema({
     orderNumber: { type: String, required: true, unique: true },
+    customerName: { type: String, required: true },
     productName: { type: String, required: true },
     quantity: { type: Number, required: true },
     unitCost: { type: Number, required: true },
@@ -56,38 +83,47 @@ const orderSchema = new mongoose.Schema({
     status: {
         type: String,
         required: true,
-        enum: ['pending', 'processing', 'completed', 'cancelled']
+        enum: ['pending', 'processing', 'completed', 'cancelled'],
+        default: 'pending'
     },
-    customerName: { type: String, default: 'Anonymous' },
-    items: [{
-        name: String,
-        price: Number,
-        quantity: Number
+    statusHistory: [{
+        status: {
+            type: String,
+            enum: ['pending', 'processing', 'completed', 'cancelled']
+        },
+        timestamp: {
+            type: Date,
+            default: Date.now
+        },
+        note: String
     }],
-    expenses: [{
-        type: { type: String },
-        amount: { type: Number },
-        description: { type: String }
-    }],
+    totalAmount: { type: Number },
     profit: { type: Number },
     profitMargin: { type: Number },
-    totalAmount: { type: Number },
     createdAt: { type: Date, default: Date.now },
     lastUpdated: { type: Date, default: Date.now }
 });
 
-// Calculate profit and total amount before saving
+// Calculate financial metrics before saving
 orderSchema.pre('save', function(next) {
+    // Calculate total amount and profit
     const totalCost = this.unitCost * this.quantity;
     const totalRevenue = this.sellingPrice * this.quantity;
-    const totalExpenses = this.expenses.reduce((sum, exp) => sum + exp.amount, 0);
-    const itemsTotal = this.items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
     
-    this.profit = totalRevenue - totalCost - totalExpenses;
-    this.profitMargin = (this.profit / totalRevenue) * 100;
-    this.totalAmount = itemsTotal + totalRevenue;
+    this.totalAmount = totalRevenue;
+    this.profit = totalRevenue - totalCost;
+    this.profitMargin = ((this.profit / totalRevenue) * 100).toFixed(2);
+    
+    // Add status to history if it's new or changed
+    if (this.isNew || this.isModified('status')) {
+        this.statusHistory.push({
+            status: this.status,
+            timestamp: new Date(),
+            note: this.isNew ? 'Order created' : 'Status updated'
+        });
+    }
+    
     this.lastUpdated = new Date();
-    
     next();
 });
 
@@ -131,15 +167,20 @@ app.get('/orders', async (req, res) => {
             query.status = status.toLowerCase();
         }
 
-        // Search by order number
+        // Search by order number or customer name
         if (search) {
-            query.orderNumber = { $regex: search, $options: 'i' };
+            query.$or = [
+                { orderNumber: { $regex: search, $options: 'i' } },
+                { customerName: { $regex: search, $options: 'i' } }
+            ];
         }
 
         // Build sort object
         let sort = {};
         if (sortBy) {
             sort[sortBy] = sortOrder === 'desc' ? -1 : 1;
+        } else {
+            sort = { createdAt: -1 }; // Default sort by creation date
         }
 
         const orders = await Order.find(query).sort(sort);
@@ -148,8 +189,8 @@ app.get('/orders', async (req, res) => {
         const stats = {
             total: await Order.countDocuments(),
             pending: await Order.countDocuments({ status: 'pending' }),
-            completed: await Order.countDocuments({ status: 'completed' }),
             processing: await Order.countDocuments({ status: 'processing' }),
+            completed: await Order.countDocuments({ status: 'completed' }),
             cancelled: await Order.countDocuments({ status: 'cancelled' })
         };
 
@@ -159,14 +200,34 @@ app.get('/orders', async (req, res) => {
     }
 });
 
+// Get order by ID
+app.get('/orders/:id', async (req, res) => {
+    try {
+        const order = await Order.findById(req.params.id);
+        if (!order) {
+            return res.status(404).json({ message: 'Order not found' });
+        }
+        res.json(order);
+    } catch (error) {
+        res.status(500).json({ message: 'Error fetching order', error: error.message });
+    }
+});
+
 // Add a new order
 app.post('/orders', async (req, res) => {
     try {
-        const { orderNumber, status, customerName, items, productName, quantity, unitCost, sellingPrice } = req.body;
-        
+        const {
+            orderNumber,
+            customerName,
+            productName,
+            quantity,
+            unitCost,
+            sellingPrice
+        } = req.body;
+
         // Validate required fields
-        if (!orderNumber) {
-            return res.status(400).json({ message: 'Order number is required' });
+        if (!orderNumber || !customerName || !productName || !quantity || !unitCost || !sellingPrice) {
+            return res.status(400).json({ message: 'All fields are required' });
         }
 
         // Check if order number already exists
@@ -177,20 +238,16 @@ app.post('/orders', async (req, res) => {
 
         const newOrder = new Order({
             orderNumber,
-            status: status || 'pending',
-            customerName: customerName || 'Anonymous',
-            items: items || [],
-            productName: productName || 'Unknown Product',
-            quantity: quantity || 0,
-            unitCost: unitCost || 0,
-            sellingPrice: sellingPrice || 0,
-            createdAt: new Date(),
-            lastUpdated: new Date()
+            customerName,
+            productName,
+            quantity,
+            unitCost,
+            sellingPrice,
+            status: 'pending'
         });
 
         await newOrder.save();
-        console.log('New order added:', newOrder);
-        res.status(201).json({ message: 'Order added successfully', order: newOrder });
+        res.status(201).json({ message: 'Order created successfully', order: newOrder });
     } catch (error) {
         res.status(400).json({ message: 'Error creating order', error: error.message });
     }
@@ -199,27 +256,31 @@ app.post('/orders', async (req, res) => {
 // Update an order
 app.put('/orders/:id', async (req, res) => {
     try {
-        const { status, customerName, items, productName, quantity, unitCost, sellingPrice } = req.body;
         const orderId = req.params.id;
+        const updates = req.body;
         
         const order = await Order.findById(orderId);
         if (!order) {
             return res.status(404).json({ message: 'Order not found' });
         }
 
-        // Update fields if provided
-        if (status) order.status = status;
-        if (customerName) order.customerName = customerName;
-        if (items) order.items = items;
-        if (productName) order.productName = productName;
-        if (quantity) order.quantity = quantity;
-        if (unitCost) order.unitCost = unitCost;
-        if (sellingPrice) order.sellingPrice = sellingPrice;
-        
-        order.lastUpdated = new Date();
+        // Update only allowed fields
+        const allowedUpdates = [
+            'status',
+            'customerName',
+            'productName',
+            'quantity',
+            'unitCost',
+            'sellingPrice'
+        ];
+
+        allowedUpdates.forEach(field => {
+            if (updates[field] !== undefined) {
+                order[field] = updates[field];
+            }
+        });
+
         await order.save();
-        
-        console.log('Order updated:', order);
         res.json({ message: 'Order updated successfully', order });
     } catch (error) {
         res.status(400).json({ message: 'Error updating order', error: error.message });
@@ -247,17 +308,21 @@ app.get('/stats', async (req, res) => {
         const stats = {
             total: await Order.countDocuments(),
             pending: await Order.countDocuments({ status: 'pending' }),
-            completed: await Order.countDocuments({ status: 'completed' }),
             processing: await Order.countDocuments({ status: 'processing' }),
+            completed: await Order.countDocuments({ status: 'completed' }),
             cancelled: await Order.countDocuments({ status: 'cancelled' }),
-            totalAmount: await Order.aggregate([
+            totalRevenue: await Order.aggregate([
                 { $group: { _id: null, total: { $sum: '$totalAmount' } } }
-            ]).then(result => result[0]?.total || 0),
-            averageOrderValue: await Order.aggregate([
-                { $group: { _id: null, avg: { $avg: '$totalAmount' } } }
-            ]).then(result => result[0]?.avg || 0)
+            ]),
+            totalProfit: await Order.aggregate([
+                { $group: { _id: null, total: { $sum: '$profit' } } }
+            ])
         };
-        
+
+        // Format aggregation results
+        stats.totalRevenue = stats.totalRevenue[0]?.total || 0;
+        stats.totalProfit = stats.totalProfit[0]?.total || 0;
+
         res.json(stats);
     } catch (error) {
         res.status(500).json({ message: 'Error fetching statistics', error: error.message });
