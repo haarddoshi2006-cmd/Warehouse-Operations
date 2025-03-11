@@ -15,8 +15,6 @@ const MONGODB_URI = 'mongodb+srv://nk932:zFcsSr84BxdMCCb6@cluster0.weas0.mongodb
 const connectDB = async () => {
     try {
         const conn = await mongoose.connect(MONGODB_URI, {
-            useNewUrlParser: true,
-            useUnifiedTopology: true,
             serverSelectionTimeoutMS: 5000,
             socketTimeoutMS: 45000,
             family: 4 // Use IPv4, skip trying IPv6
@@ -27,7 +25,6 @@ const connectDB = async () => {
         return conn;
     } catch (error) {
         console.error('MongoDB connection error:', error);
-        // Return a rejected promise instead of recursively calling
         return Promise.reject(error);
     }
 };
