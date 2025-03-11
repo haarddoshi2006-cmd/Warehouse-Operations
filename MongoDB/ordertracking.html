@@ -53,7 +53,6 @@
         <div class="container">
             <a class="navbar-brand" href="index.html">Warehouse Management</a>
             <div class="navbar-nav">
-                <a class="nav-link" href="index.html">Home</a>
                 <a class="nav-link" href="inventory.html">Inventory</a>
                 <a class="nav-link active" href="ordertracking.html">Track Order</a>
                 <a class="nav-link" href="financialreports.html">Reports</a>
@@ -72,7 +71,7 @@
                 <div class="row">
                     <div class="col-md-6 mb-3">
                         <label for="orderNumber" class="form-label">Order Number</label>
-                        <input type="text" class="form-control" id="orderNumber" required>
+                        <input type="text" class="form-control" id="orderNumber" readonly>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label for="customerName" class="form-label">Customer Name</label>
@@ -210,9 +209,23 @@
         const MAX_RETRIES = 3;
         const RETRY_DELAY = 2000; // 2 seconds
 
+        // Function to generate random order number
+        function generateOrderNumber() {
+            const date = new Date();
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
+            return `ORD-${year}${month}${day}-${random}`;
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             updateModal = new bootstrap.Modal(document.getElementById('updateOrderModal'));
             detailsModal = new bootstrap.Modal(document.getElementById('orderDetailsModal'));
+            
+            // Generate initial order number
+            document.getElementById('orderNumber').value = generateOrderNumber();
+            
             fetchOrders();
 
             // Add status filter event listener
@@ -308,6 +321,11 @@
             document.getElementById('detailQuantity').textContent = order.quantity;
             document.getElementById('detailAmount').textContent = order.totalAmount ? order.totalAmount.toFixed(2) : '0.00';
 
+            // Store the order ID for status update
+            document.getElementById('updateOrderId').value = order._id;
+            // Set current status in the update modal
+            document.getElementById('updateStatus').value = order.status;
+
             // Update timeline
             const timeline = document.getElementById('statusTimeline');
             timeline.innerHTML = '';
@@ -324,6 +342,36 @@
 
             detailsModal.show();
         }
+
+        // Add event listener for the Update Status button in details modal
+        document.getElementById('updateStatusBtn').addEventListener('click', function() {
+            detailsModal.hide(); // Hide details modal
+            updateModal.show(); // Show update status modal
+        });
+
+        // Update order status with retry
+        document.getElementById('updateOrderBtn').addEventListener('click', async function() {
+            const orderId = document.getElementById('updateOrderId').value;
+            const newStatus = document.getElementById('updateStatus').value;
+
+            try {
+                const data = await apiCall(`/orders/${orderId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ status: newStatus })
+                });
+                console.log('Success:', data);
+                updateModal.hide();
+                fetchOrders();
+                // Show updated details
+                showOrderDetails(orderId);
+            } catch (error) {
+                alert('Error updating order status. Please try again.');
+                console.error('Error:', error);
+            }
+        });
 
         // Create new order with retry
         document.getElementById('orderForm').addEventListener('submit', async function(e) {
@@ -349,31 +397,11 @@
                 });
                 console.log('Success:', data);
                 document.getElementById('orderForm').reset();
+                // Generate new order number after successful submission
+                document.getElementById('orderNumber').value = generateOrderNumber();
                 fetchOrders();
             } catch (error) {
                 alert('Error creating order. Please try again.');
-                console.error('Error:', error);
-            }
-        });
-
-        // Update order status with retry
-        document.getElementById('updateStatusBtn').addEventListener('click', async function() {
-            const orderId = document.getElementById('updateOrderId').value;
-            const newStatus = document.getElementById('updateStatus').value;
-
-            try {
-                const data = await apiCall(`/orders/${orderId}`, {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ status: newStatus })
-                });
-                console.log('Success:', data);
-                updateModal.hide();
-                fetchOrders();
-            } catch (error) {
-                alert('Error updating order status. Please try again.');
                 console.error('Error:', error);
             }
         });
