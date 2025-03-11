@@ -19,8 +19,7 @@ const connectDB = async () => {
             useUnifiedTopology: true,
             serverSelectionTimeoutMS: 5000,
             socketTimeoutMS: 45000,
-            keepAlive: true,
-            keepAliveInitialDelay: 300000
+            family: 4 // Use IPv4, skip trying IPv6
         });
         console.log('MongoDB Connected Successfully');
         // Initialize settings after successful connection
@@ -28,8 +27,8 @@ const connectDB = async () => {
         return conn;
     } catch (error) {
         console.error('MongoDB connection error:', error);
-        // Retry connection after 5 seconds
-        setTimeout(connectDB, 5000);
+        // Return a rejected promise instead of recursively calling
+        return Promise.reject(error);
     }
 };
 
@@ -40,7 +39,14 @@ mongoose.connection.on('error', err => {
 
 mongoose.connection.on('disconnected', () => {
     console.log('MongoDB disconnected. Attempting to reconnect...');
-    connectDB();
+    // Add delay and max retries for reconnection attempts
+    setTimeout(() => {
+        if (mongoose.connection.readyState === 0) { // Only reconnect if not already connecting
+            connectDB().catch(err => {
+                console.error('Reconnection failed:', err);
+            });
+        }
+    }, 5000);
 });
 
 mongoose.connection.on('connected', () => {
@@ -59,8 +65,27 @@ process.on('SIGINT', async () => {
     }
 });
 
-// Initial database connection
-connectDB();
+// Initial database connection with retry logic
+let retryCount = 0;
+const MAX_RETRIES = 5;
+
+const initializeConnection = async () => {
+    try {
+        await connectDB();
+    } catch (error) {
+        retryCount++;
+        if (retryCount < MAX_RETRIES) {
+            console.log(`Connection attempt ${retryCount} failed. Retrying in 5 seconds...`);
+            setTimeout(initializeConnection, 5000);
+        } else {
+            console.error('Failed to connect to MongoDB after maximum retries');
+            process.exit(1);
+        }
+    }
+};
+
+// Start the initial connection
+initializeConnection();
 
 // Financial Settings Schema
 const financialSettingsSchema = new mongoose.Schema({
@@ -128,6 +153,71 @@ orderSchema.pre('save', function(next) {
 });
 
 const Order = mongoose.model('Order', orderSchema);
+
+// Export models for use in other files
+module.exports = {
+    Order,
+    FinancialSettings
+};
+
+// Import Financial Analysis
+const FinancialAnalysis = require('./finance.js');
+
+// Financial Analysis Routes
+app.get('/api/finance/revenue', async (req, res) => {
+    try {
+        const { startDate, endDate } = req.query;
+        const revenue = await FinancialAnalysis.calculateRevenue(
+            startDate ? new Date(startDate) : null,
+            endDate ? new Date(endDate) : null
+        );
+        res.json(revenue);
+    } catch (error) {
+        res.status(500).json({ message: 'Error calculating revenue', error: error.message });
+    }
+});
+
+app.get('/api/finance/profit-loss', async (req, res) => {
+    try {
+        const { startDate, endDate } = req.query;
+        const profitLoss = await FinancialAnalysis.calculateProfitLoss(
+            startDate ? new Date(startDate) : null,
+            endDate ? new Date(endDate) : null
+        );
+        res.json(profitLoss);
+    } catch (error) {
+        res.status(500).json({ message: 'Error calculating profit/loss', error: error.message });
+    }
+});
+
+app.get('/api/finance/product-performance', async (req, res) => {
+    try {
+        const performance = await FinancialAnalysis.getProductPerformance();
+        res.json(performance);
+    } catch (error) {
+        res.status(500).json({ message: 'Error getting product performance', error: error.message });
+    }
+});
+
+app.get('/api/finance/daily-trends', async (req, res) => {
+    try {
+        const { days } = req.query;
+        const trends = await FinancialAnalysis.getDailyTrends(parseInt(days) || 30);
+        res.json(trends);
+    } catch (error) {
+        res.status(500).json({ message: 'Error getting daily trends', error: error.message });
+    }
+});
+
+app.get('/api/finance/alerts', async (req, res) => {
+    try {
+        const settings = await FinancialSettings.findOne();
+        const alerts = await FinancialAnalysis.getFinancialAlerts(settings);
+        res.json(alerts);
+    } catch (error) {
+        res.status(500).json({ message: 'Error getting financial alerts', error: error.message });
+    }
+});
 
 // Initialize settings
 async function initializeFinancialSettings() {
