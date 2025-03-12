@@ -8,7 +8,7 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname))); // Serve static files
 
-// MongoDB Atlas Connection URI - Consider moving this to environment variables
+// MongoDB Atlas Connection URI 
 const MONGODB_URI = 'mongodb+srv://nk932:zFcsSr84BxdMCCb6@cluster0.weas0.mongodb.net/warehouse?retryWrites=true&w=majority';
 
 // MongoDB Connection Configuration
